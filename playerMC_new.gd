@@ -1,73 +1,96 @@
 extends CharacterBody2D
 
-@export var SPEED = 250
-@export var JUMP_FORCE = -400
-var gravity = ProjectSettings.get_setting("physics/2d/default_gravity")
+@onready var animated_sprite = $AnimatedSprite2D
+@onready var deal_damage_zone = $DealDamageZone
 
-var current_dir = "none"
-@onready var anim = $AnimatedSprite2D
-@onready var footstep = $FootStep
+const speed = 300
+const jump_power = -350.0
 
-func _ready() -> void:
-	anim.play("idle_noSword")
+var attack_type_: String
+var current_attack: bool
+var weapon_equip: bool
 
-func _physics_process(delta: float) -> void:
-	player_movement(delta)
-	if velocity.x != 0 and is_on_floor():
-		if not footstep.playing:
-			footstep.play()
-	else:
-		footstep.stop()
-		
-func player_movement(delta):
-	var moving = false
-	
-	# Gravitasi
+var gravity = 900
+
+
+func _ready():
+	Global.playerBody = self
+	current_attack = false
+	weapon_equip= true
+	print("weapon:", weapon_equip)
+	animated_sprite.animation_finished.connect(_on_animation_finished)
+func _process(delta):
+
 	if not is_on_floor():
 		velocity.y += gravity * delta
-	
-	# Lompat
-	if Input.is_action_just_pressed("jump") and is_on_floor():
-		velocity.y = JUMP_FORCE
-	
-	# Gerak Kiri - kanan
-	if Input.is_action_pressed("right"):
-		current_dir = "right_walk"
-		velocity.x = SPEED
-		moving = true
 		
-	elif Input.is_action_pressed("left"):
-		current_dir = "left_walk"
-		velocity.x = -SPEED
-		moving = true
+	if Input.is_action_pressed("jump") and is_on_floor():
+		velocity.y = jump_power
 		
+	var direction= Input.get_axis("left", "right")
+	if direction:
+		velocity.x = direction * speed
 	else:
-		velocity.x = 0
+		velocity.x = move_toward(velocity.x, 0, speed)
 	
-	play_anim(moving)
+	if weapon_equip and !current_attack:
+		if Input.is_action_just_pressed("left_mouse"):
+			current_attack = true
+			attack_type_ = "single" if is_on_floor() else "air"
+	elif Input.is_action_just_pressed("right_mouse"):  
+			current_attack = true
+			attack_type_ = "double" if is_on_floor() else "air"
 
-func play_anim(moving):
-	# kanan
-	if current_dir == "right_walk":
-		anim.flip_h = false
-		if not is_on_floor():
-			anim.play("jump")
-		elif moving:
-			if anim.animation != "run":
-				anim.play("run")
-		else:
-			if anim.animation != "idle_noSword":
-				anim.play("idle_noSword")
 
-	# kiri
-	elif current_dir == "left_walk":
-		anim.flip_h = true
-		if not is_on_floor():
-			anim.play("jump")
-		elif moving:
-			if anim.animation != "run":
-				anim.play("run")
+	elif Input.is_action_just_pressed("right_mouse"):
+		current_attack = true
+		if is_on_floor():
+			attack_type_ = "double"
 		else:
-			if anim.animation != "idle_noSword":
-				anim.play("idle_noSword")
+			attack_type_ = "air"
+			
+	handle_attack_animation(attack_type_)
 	move_and_slide()
+	handle_movement_animation(direction)
+	
+func handle_movement_animation(dir):
+	if current_attack:
+		return
+	if !weapon_equip:
+		if is_on_floor():
+			if !velocity:
+				animated_sprite.play("idle_noSword")
+			if velocity:
+				animated_sprite.play("run")
+				toggle_flip_sprite(dir)
+		elif !is_on_floor():
+				animated_sprite.play("jump")
+	if weapon_equip:
+		if is_on_floor() and !current_attack:
+			if !velocity:
+				animated_sprite.play("idle_Sword")
+			if velocity:
+				animated_sprite.play("run")
+				toggle_flip_sprite(dir)
+		elif !is_on_floor() and !current_attack:
+				animated_sprite.play("jump")
+				
+func toggle_flip_sprite(dir):
+	if dir == 1:
+		animated_sprite.flip_h = false
+	if dir == -1:
+		animated_sprite.flip_h = true
+		
+		
+func handle_attack_animation(attack_type_):
+	if weapon_equip:
+		if current_attack:
+			var animation = str(attack_type_, "_attack")
+			print("PLAY:", animation)
+			animated_sprite.play(animation)
+
+
+func _on_animation_finished():
+	if "attack" in animated_sprite.animation:
+		current_attack = false
+		attack_type_ = ""
